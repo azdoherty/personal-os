@@ -1,0 +1,9 @@
+# Secrets and personal financial data -- never commit
+.env
+*.duckdb
+*.duckdb.wal
+data/
+logs/
+*.csv
+!tests/fixtures/*.csv
+.venv/

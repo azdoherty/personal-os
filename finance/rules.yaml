@@ -1,0 +1,181 @@
+# Deterministic categorization rules. Edit freely, then run:
+#   python categorizer.py --reapply
+# Manual overrides made in the dashboard are never touched by rules.
+
+# Category -> default spend_type (Fixed | Elastic | One-Off).
+# The LLM fallback is constrained to exactly these category names.
+categories:
+  Housing: Fixed
+  Utilities: Fixed
+  Phone & Internet: Fixed
+  Insurance: Fixed
+  Loan Payments: Fixed
+  Childcare & Education: Fixed
+  Groceries: Elastic
+  Dining & Takeout: Elastic
+  Coffee: Elastic
+  Food Delivery: Elastic
+  Alcohol & Bars: Elastic
+  Gas & Fuel: Elastic
+  Auto & Transport: Elastic
+  Rideshare & Transit: Elastic
+  Travel: One-Off
+  Online Retail: Elastic
+  General Merchandise: Elastic
+  Clothing: Elastic
+  Electronics: One-Off
+  Home & Garden: Elastic
+  Home Improvement: One-Off
+  Digital Subscriptions: Fixed
+  Streaming: Fixed
+  Software & Cloud: Fixed
+  Health & Fitness: Fixed
+  Medical: One-Off
+  Personal Care: Elastic
+  Pets: Elastic
+  Entertainment: Elastic
+  Gifts & Donations: One-Off
+  Fees & Interest: Elastic
+  Taxes: One-Off
+  Business Expense: One-Off
+  Cash & ATM: Elastic
+  Other: Elastic
+
+# High-frequency "convenience creep" buckets reported by audit.py and the dashboard.
+convenience_buckets:
+  Food Delivery: [Food Delivery]
+  Coffee & Takeout: [Coffee, Dining & Takeout]
+  Digital Subscriptions: [Digital Subscriptions, Streaming, Software & Cloud]
+  Online Retail: [Online Retail]
+
+# Processor / POS prefixes stripped before building the merchant key.
+strip_prefixes:
+  - '^(SQ|SQU|TST|SP|PY|PP|PAYPAL|GOOGLE|APL|IC|BT|DNH|FSP|PAR|CKE|WPY|LS)\s*\*\s*'
+  - '^(POS|DEBIT|CHECKCARD|PURCHASE|RECURRING|PREAUTHORIZED|ACH)( (DEBIT|PURCHASE|PMT|PAYMENT|AUTHORIZED ON \d\d/\d\d))*\s+'
+  - '^PURCHASE AUTHORIZED ON \d\d/\d\d\s+'
+
+# Account names that should be treated as credit cards (inflows = payments/refunds,
+# not income). SimpleFIN does not expose account type, so we infer it by name.
+credit_account_patterns:
+  - 'credit|card|visa|mastercard|amex|american express|discover|sapphire|freedom|venture|quicksilver|savor|double cash|custom cash|platinum|gold card|blue cash|apple card|prime visa'
+
+# Explicit per-account override (lowercased account name -> credit | depository).
+account_types: {}
+
+# Non-spending detection. Matched against the raw description.
+#   payment       : generic bill-pay phrases -- only applied to INFLOWS on credit-card accounts
+#                   (so "ONLINE PAYMENT" to your landlord from checking still counts as spend)
+#   card_payment  : issuer-specific card payments -- applied to any account, both directions
+#                   (catches the checking-side debit that pays the card bill)
+#   transfer      : moves between your own accounts / brokerage / savings
+#   income        : payroll, interest, dividends (only applied to inflows)
+kind_patterns:
+  payment:
+    - 'payment\s*(-\s*)?thank\s*you'
+    - 'autopay'
+    - 'auto[- ]?pymt|autopymt'
+    - 'online payment'
+    - 'mobile payment'
+    - 'e-?payment'
+    - 'epay'
+    - 'payment received'
+    - 'internet payment'
+  card_payment:
+    - 'payment\s*(-\s*)?thank\s*you'
+    - 'crd ?epay'
+    - '(chase|citi|amex|american express|discover|capital one|barclays|synchrony|wells fargo|bank of america|boa|usbank|elan|apple ?card|goldman).{0,25}(pmt|payment|crd|card|cc|autopay)'
+    - 'credit (card|crd).{0,10}(pmt|payment)'
+    - 'cardmember serv'
+  transfer:
+    - '\btransfer\b'
+    - '\bxfer\b'
+    - 'online banking transfer'
+    - 'to (savings|checking|brokerage)'
+    - 'from (savings|checking|brokerage)'
+    - 'fidelity|vanguard|schwab|robinhood|wealthfront|betterment|fundrise|coinbase'
+    - 'internal transfer'
+  income:
+    - 'payroll|direct dep|dir dep|salary'
+    - 'interest (paid|payment|earned)'
+    - 'dividend'
+    - 'tax refund|irs treas'
+
+# Merchant rules: first match wins. `pattern` is a case-insensitive regex against the
+# raw description. `category`/`spend_type`/`kind` are optional; spend_type defaults
+# to the category's default above.
+merchants:
+  # Food delivery
+  - {pattern: 'doordash|dd \*|dashpass', merchant: DoorDash, category: Food Delivery}
+  - {pattern: 'uber\s*\*?\s*eats|ubereats', merchant: Uber Eats, category: Food Delivery}
+  - {pattern: 'grubhub|seamless', merchant: Grubhub, category: Food Delivery}
+  - {pattern: 'instacart', merchant: Instacart, category: Groceries}
+  - {pattern: 'postmates', merchant: Postmates, category: Food Delivery}
+  - {pattern: 'caviar', merchant: Caviar, category: Food Delivery}
+  # Coffee
+  - {pattern: 'starbucks', merchant: Starbucks, category: Coffee}
+  - {pattern: 'dunkin', merchant: "Dunkin'", category: Coffee}
+  - {pattern: 'peet.?s', merchant: "Peet's Coffee", category: Coffee}
+  - {pattern: 'dutch bros', merchant: Dutch Bros, category: Coffee}
+  - {pattern: 'blue bottle', merchant: Blue Bottle, category: Coffee}
+  # Rideshare
+  - {pattern: 'uber\s*\*?\s*(trip|ride)|uber\.com|^uber\b', merchant: Uber, category: Rideshare & Transit}
+  - {pattern: 'lyft', merchant: Lyft, category: Rideshare & Transit}
+  # Online retail
+  - {pattern: 'amzn mktp|amazon\.com|amazon mktpl|amzn\.com|amazon marketplace|amazon retail', merchant: Amazon, category: Online Retail}
+  - {pattern: 'amazon prime|prime video|primevideo|amzn prime', merchant: Amazon Prime, category: Digital Subscriptions, spend_type: Fixed}
+  - {pattern: 'kindle|audible', merchant: Audible/Kindle, category: Digital Subscriptions}
+  - {pattern: 'ebay', merchant: eBay, category: Online Retail}
+  - {pattern: 'etsy', merchant: Etsy, category: Online Retail}
+  - {pattern: 'temu', merchant: Temu, category: Online Retail}
+  - {pattern: 'shein', merchant: Shein, category: Online Retail}
+  - {pattern: 'walmart\.com|wm supercenter|walmart', merchant: Walmart, category: General Merchandise}
+  - {pattern: 'target', merchant: Target, category: General Merchandise}
+  - {pattern: 'costco', merchant: Costco, category: Groceries}
+  # Streaming / subscriptions / software
+  - {pattern: 'netflix', merchant: Netflix, category: Streaming}
+  - {pattern: 'spotify', merchant: Spotify, category: Streaming}
+  - {pattern: 'hulu', merchant: Hulu, category: Streaming}
+  - {pattern: 'disney ?plus|disney\+', merchant: Disney+, category: Streaming}
+  - {pattern: 'hbo ?max|^max\.com|max\.com', merchant: Max, category: Streaming}
+  - {pattern: 'youtube ?premium|youtube ?tv|google \*youtube', merchant: YouTube, category: Streaming}
+  - {pattern: 'paramount', merchant: Paramount+, category: Streaming}
+  - {pattern: 'peacock', merchant: Peacock, category: Streaming}
+  - {pattern: 'apple\.com/bill|apple\.com bill|itunes', merchant: Apple Services, category: Digital Subscriptions}
+  - {pattern: 'google \*(storage|one|google one)|google one', merchant: Google One, category: Digital Subscriptions}
+  - {pattern: 'icloud', merchant: iCloud, category: Digital Subscriptions}
+  - {pattern: 'dropbox', merchant: Dropbox, category: Software & Cloud}
+  - {pattern: 'adobe', merchant: Adobe, category: Software & Cloud}
+  - {pattern: 'microsoft|msft', merchant: Microsoft, category: Software & Cloud}
+  - {pattern: 'openai|chatgpt', merchant: OpenAI, category: Software & Cloud}
+  - {pattern: 'anthropic|claude\.ai', merchant: Anthropic, category: Software & Cloud}
+  - {pattern: 'github', merchant: GitHub, category: Software & Cloud}
+  - {pattern: 'nytimes|new york times', merchant: NYTimes, category: Digital Subscriptions}
+  - {pattern: 'patreon', merchant: Patreon, category: Digital Subscriptions}
+  - {pattern: 'substack', merchant: Substack, category: Digital Subscriptions}
+  # Fitness
+  - {pattern: 'planet fitness', merchant: Planet Fitness, category: Health & Fitness}
+  - {pattern: 'peloton', merchant: Peloton, category: Health & Fitness}
+  - {pattern: 'classpass', merchant: ClassPass, category: Health & Fitness}
+  # Groceries
+  - {pattern: 'whole ?foods|wfm', merchant: Whole Foods, category: Groceries}
+  - {pattern: 'trader joe', merchant: "Trader Joe's", category: Groceries}
+  - {pattern: 'kroger', merchant: Kroger, category: Groceries}
+  - {pattern: 'safeway', merchant: Safeway, category: Groceries}
+  - {pattern: 'aldi', merchant: Aldi, category: Groceries}
+  - {pattern: 'market basket', merchant: Market Basket, category: Groceries}
+  - {pattern: 'hannaford', merchant: Hannaford, category: Groceries}
+  - {pattern: 'stop ?& ?shop', merchant: Stop & Shop, category: Groceries}
+  # Gas
+  - {pattern: 'shell oil|^shell\b|exxon|mobil|chevron|sunoco|irving oil|circle k|speedway|cumberland farms|bp#|\bbp\b|citgo|valero|wawa|sheetz', merchant: Gas Station, category: Gas & Fuel}
+  # Phone / internet / utilities
+  - {pattern: 'verizon', merchant: Verizon, category: Phone & Internet}
+  - {pattern: 't-mobile|tmobile', merchant: T-Mobile, category: Phone & Internet}
+  - {pattern: 'at&t|att\*', merchant: AT&T, category: Phone & Internet}
+  - {pattern: 'comcast|xfinity', merchant: Xfinity, category: Phone & Internet}
+  - {pattern: 'spectrum', merchant: Spectrum, category: Phone & Internet}
+  - {pattern: 'eversource|national grid|pg&e|con ?ed|duke energy|unitil', merchant: Electric/Gas Utility, category: Utilities}
+  # Fees
+  - {pattern: 'interest charge|purchase interest|late fee|annual fee|foreign transaction fee|overdraft', merchant: Card/Bank Fees, category: Fees & Interest}
+  - {pattern: '\batm\b|cash withdrawal', merchant: ATM Withdrawal, category: Cash & ATM}
+  # Peer-to-peer: treated as transfers by default (change kind to 'expense' if you pay bills this way)
+  - {pattern: 'venmo|zelle|cash app|square cash', merchant: P2P Transfer, kind: transfer}
