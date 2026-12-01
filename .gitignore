@@ -27,3 +27,8 @@ config.local.json
 *.cache.json
 rental-report.md
 rental-report.csv
+
+# finance app -- local financial data and SimpleFIN credentials, never commit
+finance/.env
+*.duckdb
+*.duckdb.wal

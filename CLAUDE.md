@@ -14,6 +14,8 @@ The `insurance` plugin (v0.1.0, 1 skill) is a stateless renewal helper: its `cov
 
 The `rental` plugin (v0.2.0, 7 skills) analyzes local 2–4 unit multifamily listings for long-term rental investment: it ingests a Redfin CSV export, screens with a zero-API rent heuristic, pauses for human pruning, enriches the shortlist via RentCast, and reports cash-on-cash returns across price scenarios. It also estimates itemized rehab costs (bathroom/kitchen/roof/electrical, parts+labor, NH Seacoast-specific) via `estimate-rehab`. Shared logic lives in `plugins/rental/lib/` (stdlib-only, unit-tested); skills are thin CLI wrappers. Config (with the RentCast key) lives in the OS config dir, never the repo.
 
+The repo also holds one standalone (non-plugin) app: `finance/` — a local, privacy-first spending audit. `sync.py` pulls SimpleFIN Bridge transactions into DuckDB (`finance.duckdb`, gitignored), `import_csv.py` backfills issuer CSVs with hash + ±2-day fuzzy dedupe, `categorizer.py` tags via `rules.yaml` then a cached Claude fallback, `audit.py` / `app.py` (Streamlit) report burn rate, recurring charges and convenience creep. Unlike the plugins it has pip dependencies (`finance/requirements.txt`). Sign convention: `amount > 0` = money out; `kind` (expense/refund/payment/transfer/income) decides what counts as spend. Tests: `cd finance && python -m pytest -q`.
+
 ## Common commands
 
 ```bash
